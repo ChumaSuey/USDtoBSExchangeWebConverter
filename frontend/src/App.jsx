@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react';
 
 export default function App() {
-  // Swapped the default state to VES to Foreign
-  const [amount, setAmount] = useState("1000");
+  const [amounts, setAmounts] = useState({ VES_TO_USD: "1000", USD_TO_VES: "1" });
   const [type, setType] = useState("VES_TO_USD");
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+
+  const amount = amounts[type];
 
   const fetchConversion = async (currentAmount, currentType) => {
     if (!currentAmount || isNaN(currentAmount) || parseFloat(currentAmount) <= 0) {
@@ -18,7 +19,7 @@ export default function App() {
     setError(null);
     try {
       const response = await fetch(`/api/convert?amount=${currentAmount}&type=${currentType}`);
-      if (!response.ok) throw new Error("Failed to sync rates");
+      if (!response.ok) throw new Error("Error al sincronizar tasas");
       const result = await response.json();
       setData(result);
     } catch (err) {
@@ -36,23 +37,23 @@ export default function App() {
   }, [amount, type]);
 
   const handleReset = () => {
-    setAmount("");
+    setAmounts(prev => ({ ...prev, [type]: "" }));
     setData(null);
     setError(null);
   };
 
   return (
     <div style={{ maxWidth: '400px', margin: '40px auto', padding: '20px', background: '#18181b', color: '#f4f4f5', borderRadius: '12px', border: '1px solid #27272a', fontFamily: 'sans-serif' }}>
-      <h2 style={{ textAlign: 'center', color: '#34d399', marginBottom: '20px' }}>Multi-Currency Converter</h2>
+      <h2 style={{ textAlign: 'center', color: '#34d399', marginBottom: '20px' }}>Conversor de Divisas</h2>
       
       <div style={{ display: 'flex', flexDirection: 'column', gap: '15px', marginBottom: '20px' }}>
         <div>
-          <label style={{ display: 'block', fontSize: '12px', color: '#a1a1aa', marginBottom: '5px', fontWeight: 'bold' }}>Amount</label>
+          <label style={{ display: 'block', fontSize: '12px', color: '#a1a1aa', marginBottom: '5px', fontWeight: 'bold' }}>Monto</label>
           <div style={{ display: 'flex', gap: '8px' }}>
             <input 
               type="number" 
               value={amount} 
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={(e) => setAmounts(prev => ({ ...prev, [type]: e.target.value }))}
               placeholder="0.00"
               style={{ flex: 1, padding: '10px', background: '#09090b', border: '1px solid #27272a', borderRadius: '6px', color: '#fff', boxSizing: 'border-box' }}
             />
@@ -62,14 +63,14 @@ export default function App() {
               onMouseOver={(e) => e.target.style.background = '#3f3f46'}
               onMouseOut={(e) => e.target.style.background = '#27272a'}
             >
-              Reset
+              Limpiar
             </button>
           </div>
         </div>
 
         {/* Direction Segmented Buttons with switched order */}
         <div>
-          <label style={{ display: 'block', fontSize: '12px', color: '#a1a1aa', marginBottom: '6px', fontWeight: 'bold' }}>Direction</label>
+          <label style={{ display: 'block', fontSize: '12px', color: '#a1a1aa', marginBottom: '6px', fontWeight: 'bold' }}>Dirección</label>
           <div style={{ display: 'flex', background: '#09090b', padding: '4px', borderRadius: '8px', border: '1px solid #27272a' }}>
             
             {/* VES to Foreign is now FIRST on the left side */}
@@ -88,7 +89,7 @@ export default function App() {
                 color: type === "VES_TO_USD" ? "#34d399" : "#71717a",
               }}
             >
-              VES to Foreign
+              VES a Divisas
             </button>
 
             {/* Foreign to VES is now SECOND on the right side */}
@@ -107,14 +108,14 @@ export default function App() {
                 color: type === "USD_TO_VES" ? "#34d399" : "#71717a",
               }}
             >
-              Foreign to VES
+              Divisas a VES
             </button>
 
           </div>
         </div>
       </div>
 
-      {loading && <p style={{ color: '#71717a', fontSize: '14px', textAlign: 'center' }}>Updating rates...</p>}
+      {loading && <p style={{ color: '#71717a', fontSize: '14px', textAlign: 'center' }}>Actualizando tasas...</p>}
       {error && <p style={{ color: '#f87171', fontSize: '14px', textAlign: 'center' }}>{error}</p>}
 
       {data && !loading && (
@@ -128,8 +129,8 @@ export default function App() {
             {/* Tasa Oficial Row */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px', background: '#09090b', borderRadius: '6px' }}>
               <div>
-                <span style={{ fontSize: '12px', fontWeight: 'bold', color: '#a1a1aa' }}>DOLAR (BCV)</span>
-                <div style={{ fontSize: '11px', color: '#71717a' }}>Rate: {data.official_rate.toFixed(4)}</div>
+                <span style={{ fontSize: '12px', fontWeight: 'bold', color: '#a1a1aa' }}>USD (BCV)</span>
+                <div style={{ fontSize: '11px', color: '#71717a' }}>Tasa: {data.official_rate.toFixed(4)}</div>
               </div>
               <span style={{ fontSize: '18px', fontWeight: 'bold', color: '#34d399' }}>
                 {type === "USD_TO_VES" ? "Bs. " : "$ "}{data.result_bcv.toFixed(2)}
@@ -139,8 +140,8 @@ export default function App() {
             {/* Euro Row */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px', background: '#09090b', borderRadius: '6px' }}>
               <div>
-                <span style={{ fontSize: '12px', fontWeight: 'bold', color: '#a1a1aa' }}>EURO (BCV)</span>
-                <div style={{ fontSize: '11px', color: '#71717a' }}>Rate: {data.euro_rate?.toFixed(4) || "0.0000"}</div>
+                <span style={{ fontSize: '12px', fontWeight: 'bold', color: '#a1a1aa' }}>EUR (BCV)</span>
+                <div style={{ fontSize: '11px', color: '#71717a' }}>Tasa: {data.euro_rate?.toFixed(4) || "0.0000"}</div>
               </div>
               <span style={{ fontSize: '18px', fontWeight: 'bold', color: '#3b82f6' }}>
                 {type === "USD_TO_VES" ? "Bs. " : "€ "}{data.result_euro?.toFixed(2) || "0.00"}
@@ -150,8 +151,8 @@ export default function App() {
             {/* Tasa Promedio Row */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px', background: '#09090b', borderRadius: '6px' }}>
               <div>
-                <span style={{ fontSize: '12px', fontWeight: 'bold', color: '#a1a1aa' }}>PROMEDIO</span>
-                <div style={{ fontSize: '11px', color: '#71717a' }}>Rate: {data.average_rate.toFixed(4)}</div>
+                <span style={{ fontSize: '12px', fontWeight: 'bold', color: '#a1a1aa' }}>USD (PROMEDIO)</span>
+                <div style={{ fontSize: '11px', color: '#71717a' }}>Tasa: {data.average_rate.toFixed(4)}</div>
               </div>
               <span style={{ fontSize: '18px', fontWeight: 'bold', color: '#fbbf24' }}>
                 {type === "USD_TO_VES" ? "Bs. " : "$ "}{data.result_avg.toFixed(2)}
@@ -161,6 +162,10 @@ export default function App() {
 
         </div>
       )}
+
+      <p style={{ textAlign: 'center', fontSize: '11px', color: '#52525b', marginTop: '16px', marginBottom: '0' }}>
+        by Absolute Quantum (Chuma, Nepta)
+      </p>
     </div>
   );
 }

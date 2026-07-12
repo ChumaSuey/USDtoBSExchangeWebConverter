@@ -3,16 +3,34 @@ package main
 import (
 	"log"
 	"net/http"
+	"os"
 )
 
 func main() {
 	mux := http.NewServeMux()
 
-	// Register API endpoints
 	mux.HandleFunc("/api/convert", ConvertHandler)
 
-	log.Println("Server running on http://localhost:8080")
-	if err := http.ListenAndServe(":8080", mux); err != nil {
+	mux.Handle("/assets/", http.FileServer(http.Dir("public")))
+
+	mux.HandleFunc("/favicon.svg", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, "public/favicon.svg")
+	})
+	mux.HandleFunc("/icons.svg", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, "public/icons.svg")
+	})
+
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, "public/index.html")
+	})
+
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+
+	log.Println("Server running on :" + port)
+	if err := http.ListenAndServe(":"+port, mux); err != nil {
 		log.Fatalf("Server failed to start: %v", err)
 	}
 }
