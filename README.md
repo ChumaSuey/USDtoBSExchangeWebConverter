@@ -1,6 +1,6 @@
-# Conversor de Divisas
+# Currency Converter
 
-Conversor de divisas en tiempo real entre bolívares (VES), dólares (USD) y euros (EUR), usando tasas oficiales y paralelas desde [DolarAPI](https://ve.dolarapi.com).
+Real-time currency converter between Venezuelan bolívars (VES), US dollars (USD), and euros (EUR), using official and parallel exchange rates from [DolarAPI](https://ve.dolarapi.com).
 
 ## Stack
 
@@ -8,43 +8,43 @@ Conversor de divisas en tiempo real entre bolívares (VES), dólares (USD) y eur
 - **Frontend:** React 19 + Vite 8
 - **Package manager:** pnpm
 
-## Desarrollo local
+## Local Development
 
 ```bash
 # Terminal 1 — backend
 go run .
 
-# Terminal 2 — frontend (con HMR y proxy a :8080)
+# Terminal 2 — frontend (with HMR and API proxy to :8080)
 cd frontend && pnpm dev
 ```
 
-El frontend corre en `http://localhost:5173` y proxea `/api` al backend en `:8080`.
+Frontend runs at `http://localhost:5173` and proxies `/api` to the backend on `:8080`.
 
-## Producción
+## Production
 
 ```bash
-# Construir frontend
+# Build frontend
 cd frontend && pnpm build
 
-# Ejecutar (sirve API + estáticos en un solo binario)
+# Run (serves API + static files in a single binary)
 go run .
 ```
 
-El servidor escucha en `:8080` (o `$PORT` si está definida).
+The server listens on `:8080` (or `$PORT` if set).
 
 ## Docker
 
 ```bash
-docker build -t conversor-divisas .
-docker run -p 8080:8080 conversor-divisas
+docker build -t currency-converter .
+docker run -p 8080:8080 currency-converter
 ```
 
-## Deploy en Render
+## Deploy to Render
 
-1. Conecta tu repo de GitHub en [Render](https://render.com)
-2. Crea un **Web Service** con runtime **Docker**
-3. Render detecta el `Dockerfile` automáticamente — no necesita build command ni start command
-4. La app escucha en `$PORT`, que Render asigna automáticamente
+1. Connect your GitHub repo on [Render](https://render.com)
+2. Create a **Web Service** with **Docker** runtime
+3. Render auto-detects the `Dockerfile` — no build or start command needed
+4. The app listens on `$PORT`, which Render assigns automatically
 
 ---
 
