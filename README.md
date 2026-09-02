@@ -2,6 +2,18 @@
 
 Real-time currency converter between Venezuelan bolívars (VES), US dollars (USD), and euros (EUR), using official and parallel exchange rates from [DolarAPI](https://ve.dolarapi.com).
 
+## Quick Start (TL;DR)
+
+```bash
+# 1. Backend (Terminal 1)
+go run .
+
+# 2. Frontend (Terminal 2)
+cd frontend && pnpm dev
+```
+
+Then open `http://localhost:5173` in your browser.
+
 ## Stack
 
 - **Backend:** Go (stdlib `net/http`)
