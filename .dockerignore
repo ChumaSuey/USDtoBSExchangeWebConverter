@@ -1,0 +1,20 @@
+# Version control / CI
+/.git
+/.github
+/.vscode
+/.idea
+
+# Local build output (rebuilt inside the image)
+/public
+/data
+
+# Dependencies
+/node_modules
+/frontend/node_modules
+/frontend/dist
+
+# Docs and artifacts
+*.md
+*.exe
+*.log
+*.test

@@ -1,171 +1,363 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Controls from './components/Controls'
+import Converter from './components/Converter'
+import Notice from './components/Notice'
+import RateRow from './components/RateRow'
+import RateStrip from './components/RateStrip'
+import ResultBar from './components/ResultBar'
+import {
+  MoonIcon,
+  PhoneIcon,
+  RefreshIcon,
+  SunIcon,
+  SwapIcon,
+} from './components/Icons'
+import { usePersistentState } from './hooks/usePersistentState'
+import { useRates } from './hooks/useRates'
+import { useTheme } from './hooks/useTheme'
+import { copyText } from './lib/clipboard'
+import {
+  buildRows,
+  buildShareText,
+  brechaText,
+  formatRelative,
+  parseAmount,
+} from './lib/convert'
+import './App.css'
+
+const CURRENCY_CODES = ['VES', 'USD', 'EUR']
+const PAIR_KEY = 'cambio-pair-v1'
+const AMOUNT_KEY = 'cambio-amount-v1'
+const PHONE_KEY = 'cambio-phone-mode'
+
+// The Binance P2P source is not wired yet. Keep its slot visible so the layout
+// is final; set VITE_P2P_PLACEHOLDER=false to hide it until then.
+const SHOW_P2P_PLACEHOLDER = import.meta.env.VITE_P2P_PLACEHOLDER !== 'false'
+
+function normalizePair(pair) {
+  const from = CURRENCY_CODES.includes(pair?.from) ? pair.from : 'VES'
+  let to = CURRENCY_CODES.includes(pair?.to) ? pair.to : 'USD'
+  if (to === from) {
+    to = from === 'VES' ? 'USD' : 'VES'
+  }
+  return { from, to }
+}
 
 export default function App() {
-  const [amounts, setAmounts] = useState({ VES_TO_USD: "1000", USD_TO_VES: "1" });
-  const [type, setType] = useState("VES_TO_USD");
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const { theme, toggleTheme } = useTheme()
+  const [phoneMode, setPhoneMode] = usePersistentState(PHONE_KEY, false)
+  const { snapshot, status, error, refreshing, refresh } = useRates()
+  const [storedPair, setPair] = usePersistentState(PAIR_KEY, {
+    from: 'VES',
+    to: 'USD',
+  })
+  const [amount, setAmount] = usePersistentState(AMOUNT_KEY, '1000')
 
-  const amount = amounts[type];
+  const [primaryId, setPrimaryId] = useState(null)
+  const [copyState, setCopyState] = useState(null)
+  const amountRef = useRef(null)
 
-  const fetchConversion = async (currentAmount, currentType) => {
-    if (!currentAmount || isNaN(currentAmount) || parseFloat(currentAmount) <= 0) {
-      setData(null);
-      return;
-    }
-    
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await fetch(`/api/convert?amount=${currentAmount}&type=${currentType}`);
-      if (!response.ok) throw new Error("Error al sincronizar tasas");
-      const result = await response.json();
-      setData(result);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { from, to } = normalizePair(storedPair)
+
+  const parsedAmount = parseAmount(amount)
+  const validAmount = Number.isFinite(parsedAmount) && parsedAmount > 0
+
+  const rows = useMemo(
+    () =>
+      validAmount
+        ? buildRows(snapshot, { from, to, amount: parsedAmount })
+        : [],
+    [snapshot, from, to, validAmount, parsedAmount],
+  )
+
+  const primary = rows.find((row) => row.id === primaryId) ?? rows[0] ?? null
 
   useEffect(() => {
-    const delayDebounce = setTimeout(() => {
-      fetchConversion(amount, type);
-    }, 250);
-    return () => clearTimeout(delayDebounce);
-  }, [amount, type]);
+    if (!copyState) return
+    const timer = setTimeout(() => setCopyState(null), 2200)
+    return () => clearTimeout(timer)
+  }, [copyState])
 
-  const handleReset = () => {
-    setAmounts(prev => ({ ...prev, [type]: "" }));
-    setData(null);
-    setError(null);
-  };
+  useEffect(() => {
+    if (window.matchMedia('(min-width: 720px)').matches) {
+      amountRef.current?.focus()
+      amountRef.current?.select()
+    }
+  }, [])
+
+  const swap = useCallback(() => {
+    setPair({ from: to, to: from })
+  }, [from, to, setPair])
+
+  const changeFrom = useCallback(
+    (next) => {
+      if (next === to) {
+        setPair({ from: next, to: from })
+      } else {
+        setPair({ from: next, to })
+      }
+    },
+    [from, to, setPair],
+  )
+
+  const changeTo = useCallback(
+    (next) => {
+      if (next === from) {
+        setPair({ from: to, to: next })
+      } else {
+        setPair({ from, to: next })
+      }
+    },
+    [from, to, setPair],
+  )
+
+  const handleCopy = useCallback(async () => {
+    if (!primary || !validAmount) return
+    const text = buildShareText({
+      amount: parsedAmount,
+      from,
+      to,
+      row: primary,
+    })
+    const ok = await copyText(text)
+    setCopyState({ id: primary.id, status: ok ? 'copied' : 'error' })
+  }, [primary, parsedAmount, from, to, validAmount])
+
+  const handleShare = useCallback(async () => {
+    if (!primary || !validAmount) return
+
+    const text = buildShareText({
+      amount: parsedAmount,
+      from,
+      to,
+      row: primary,
+    })
+    const url = window.location.origin
+
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Conversor BCV', text, url })
+        return
+      } catch (err) {
+        if (err?.name === 'AbortError') return
+      }
+    }
+
+    window.open(
+      `https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`,
+      '_blank',
+      'noopener,noreferrer',
+    )
+  }, [primary, parsedAmount, from, to, validAmount])
+
+  const handleReset = useCallback(() => {
+    setAmount('')
+    setPrimaryId(null)
+    amountRef.current?.focus()
+  }, [setAmount])
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+
+      const target = event.target
+      const isTyping =
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'SELECT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      if (isTyping) return
+
+      const key = event.key.toLowerCase()
+      if (key === '/') {
+        event.preventDefault()
+        amountRef.current?.focus()
+        amountRef.current?.select()
+      } else if (key === 's') {
+        event.preventDefault()
+        swap()
+      } else if (key === 'c') {
+        event.preventDefault()
+        handleCopy()
+      } else if (event.key === 'Escape') {
+        event.preventDefault()
+        handleReset()
+      }
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [swap, handleCopy, handleReset])
+
+  const showP2P = SHOW_P2P_PLACEHOLDER && (from === 'USD' || to === 'USD')
+  const showStaleNotice = status !== 'error' && (status === 'stale' || snapshot?.stale)
+
+  let emptyMessage = 'Ingresa un monto para convertir.'
+  if (!snapshot) {
+    emptyMessage = 'Cargando tasas…'
+  } else if (validAmount) {
+    emptyMessage = 'No hay tasas disponibles para este par.'
+  }
 
   return (
-    <div style={{ maxWidth: '400px', margin: '40px auto', padding: '20px', background: '#18181b', color: '#f4f4f5', borderRadius: '12px', border: '1px solid #27272a', fontFamily: 'sans-serif' }}>
-      <h2 style={{ textAlign: 'center', color: '#34d399', marginBottom: '20px' }}>Conversor de Divisas</h2>
-      
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '15px', marginBottom: '20px' }}>
-        <div>
-          <label style={{ display: 'block', fontSize: '12px', color: '#a1a1aa', marginBottom: '5px', fontWeight: 'bold' }}>Monto</label>
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <input 
-              type="number" 
-              value={amount} 
-              onChange={(e) => setAmounts(prev => ({ ...prev, [type]: e.target.value }))}
-              placeholder="0.00"
-              style={{ flex: 1, padding: '10px', background: '#09090b', border: '1px solid #27272a', borderRadius: '6px', color: '#fff', boxSizing: 'border-box' }}
-            />
-            <button 
-              onClick={handleReset}
-              style={{ padding: '0 15px', background: '#27272a', border: '1px solid #3f3f46', borderRadius: '6px', color: '#e4e4e7', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', transition: 'background 0.2s' }}
-              onMouseOver={(e) => e.target.style.background = '#3f3f46'}
-              onMouseOut={(e) => e.target.style.background = '#27272a'}
-            >
-              Limpiar
-            </button>
+    <div className={`app${phoneMode ? ' app--phone' : ''}`}>
+      <header className="app__header">
+        <div className="brand">
+          <span className="brand__mark" aria-hidden="true">
+            <SwapIcon />
+          </span>
+          <div className="brand__text">
+            <h1 className="brand__name">Conversor BCV</h1>
+            <p className="brand__sub">Bolívares · tasas del día</p>
           </div>
         </div>
 
-        {/* Direction Segmented Buttons with switched order */}
-        <div>
-          <label style={{ display: 'block', fontSize: '12px', color: '#a1a1aa', marginBottom: '6px', fontWeight: 'bold' }}>Dirección</label>
-          <div style={{ display: 'flex', background: '#09090b', padding: '4px', borderRadius: '8px', border: '1px solid #27272a' }}>
-            
-            {/* VES to Foreign is now FIRST on the left side */}
-            <button
-              onClick={() => setType("VES_TO_USD")}
-              style={{
-                flex: 1,
-                padding: '10px 0',
-                fontSize: '13px',
-                fontWeight: 'bold',
-                borderRadius: '6px',
-                cursor: 'pointer',
-                border: 'none',
-                transition: 'all 0.15s ease',
-                background: type === "VES_TO_USD" ? "#27272a" : "transparent",
-                color: type === "VES_TO_USD" ? "#34d399" : "#71717a",
-              }}
-            >
-              VES a Divisas
-            </button>
-
-            {/* Foreign to VES is now SECOND on the right side */}
-            <button
-              onClick={() => setType("USD_TO_VES")}
-              style={{
-                flex: 1,
-                padding: '10px 0',
-                fontSize: '13px',
-                fontWeight: 'bold',
-                borderRadius: '6px',
-                cursor: 'pointer',
-                border: 'none',
-                transition: 'all 0.15s ease',
-                background: type === "USD_TO_VES" ? "#27272a" : "transparent",
-                color: type === "USD_TO_VES" ? "#34d399" : "#71717a",
-              }}
-            >
-              Divisas a VES
-            </button>
-
-          </div>
+        <div className="app__actions">
+          <button
+            type="button"
+            className={`icon-btn icon-btn--phone${phoneMode ? ' is-active' : ''}`}
+            onClick={() => setPhoneMode((value) => !value)}
+            aria-pressed={phoneMode}
+            aria-label="Vista móvil"
+            title="Vista móvil"
+          >
+            <PhoneIcon />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={refresh}
+            aria-label="Actualizar tasas"
+            title="Actualizar tasas"
+          >
+            <RefreshIcon spinning={refreshing} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={toggleTheme}
+            aria-label={
+              theme === 'dark' ? 'Activar tema claro' : 'Activar tema oscuro'
+            }
+            title={theme === 'dark' ? 'Tema claro' : 'Tema oscuro'}
+          >
+            {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
+          </button>
         </div>
-      </div>
+      </header>
 
-      {loading && <p style={{ color: '#71717a', fontSize: '14px', textAlign: 'center' }}>Actualizando tasas...</p>}
-      {error && <p style={{ color: '#f87171', fontSize: '14px', textAlign: 'center' }}>{error}</p>}
+      <main className="app__main">
+        <RateStrip
+          snapshot={snapshot}
+          onPick={(currency) => setPair({ from: 'VES', to: currency })}
+        />
 
-      {data && !loading && (
-        <div style={{ borderTop: '1px solid #27272a', paddingTop: '15px' }}>
-          
-          <h3 style={{ fontSize: '11px', color: '#71717a', textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 10px 2px', fontWeight: 'bold' }}>
-            Tasas
-          </h3>
+        <Converter
+          amount={amount}
+          onAmountChange={setAmount}
+          from={from}
+          to={to}
+          onFromChange={changeFrom}
+          onToChange={changeTo}
+          onSwap={swap}
+          inputRef={amountRef}
+          brecha={brechaText(snapshot)}
+        />
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {/* Tasa Oficial Row */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px', background: '#09090b', borderRadius: '6px' }}>
-              <div>
-                <span style={{ fontSize: '12px', fontWeight: 'bold', color: '#a1a1aa' }}>USD (BCV)</span>
-                <div style={{ fontSize: '11px', color: '#71717a' }}>Tasa: {data.official_rate.toFixed(4)}</div>
-              </div>
-              <span style={{ fontSize: '18px', fontWeight: 'bold', color: '#34d399' }}>
-                {type === "USD_TO_VES" ? "Bs. " : "$ "}{data.result_bcv.toFixed(2)}
-              </span>
-            </div>
+        {status === 'error' && (
+          <Notice
+            tone="error"
+            action={
+              <button type="button" className="notice__action" onClick={refresh}>
+                Reintentar
+              </button>
+            }
+          >
+            {error || 'No se pudieron cargar las tasas.'}
+          </Notice>
+        )}
 
-            {/* Euro Row */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px', background: '#09090b', borderRadius: '6px' }}>
-              <div>
-                <span style={{ fontSize: '12px', fontWeight: 'bold', color: '#a1a1aa' }}>EUR (BCV)</span>
-                <div style={{ fontSize: '11px', color: '#71717a' }}>Tasa: {data.euro_rate?.toFixed(4) || "0.0000"}</div>
-              </div>
-              <span style={{ fontSize: '18px', fontWeight: 'bold', color: '#3b82f6' }}>
-                {type === "USD_TO_VES" ? "Bs. " : "€ "}{data.result_euro?.toFixed(2) || "0.00"}
-              </span>
-            </div>
+        {showStaleNotice && (
+          <Notice
+            tone="warn"
+            action={
+              <button type="button" className="notice__action" onClick={refresh}>
+                Reintentar
+              </button>
+            }
+          >
+            Mostrando las últimas tasas guardadas.
+          </Notice>
+        )}
 
-            {/* Tasa Promedio Row */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px', background: '#09090b', borderRadius: '6px' }}>
-              <div>
-                <span style={{ fontSize: '12px', fontWeight: 'bold', color: '#a1a1aa' }}>USD (PROMEDIO)</span>
-                <div style={{ fontSize: '11px', color: '#71717a' }}>Tasa: {data.average_rate.toFixed(4)}</div>
-              </div>
-              <span style={{ fontSize: '18px', fontWeight: 'bold', color: '#fbbf24' }}>
-                {type === "USD_TO_VES" ? "Bs. " : "$ "}{data.result_avg.toFixed(2)}
-              </span>
-            </div>
+        <section className="results" aria-label="Resultados">
+          <div className="results__head">
+            <h2 className="results__title">Resultados</h2>
+            <span className="results__age">
+              {snapshot
+                ? `Actualizado ${formatRelative(snapshot.fetched_at)}`
+                : 'Cargando tasas…'}
+            </span>
           </div>
 
-        </div>
-      )}
+          {rows.length > 0 ? (
+            <div className="results__list">
+              {rows.map((row) => (
+                <RateRow
+                  key={row.id}
+                  row={row}
+                  active={row.id === primary?.id}
+                  onSelect={setPrimaryId}
+                />
+              ))}
 
-      <p style={{ textAlign: 'center', fontSize: '11px', color: '#52525b', marginTop: '16px', marginBottom: '0' }}>
-        by Absolute Quantum (Chuma, Nepta)
-      </p>
+              {showP2P && (
+                <div
+                  className="rate-row rate-row--pending"
+                  aria-disabled="true"
+                >
+                  <span className="rate-row__top">
+                    <span className="rate-row__source">USDT P2P</span>
+                    <span className="rate-row__tag">En integración</span>
+                  </span>
+                  <span className="rate-row__bottom">
+                    <span>Binance P2P</span>
+                    <span className="rate-row__meta">Próximamente</span>
+                  </span>
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="results__empty">{emptyMessage}</p>
+          )}
+        </section>
+
+        {!phoneMode && (
+          <p className="hint">
+            Atajos: <kbd>/</kbd> monto · <kbd>S</kbd> invertir · <kbd>C</kbd>{' '}
+            copiar · <kbd>Esc</kbd> limpiar
+          </p>
+        )}
+
+        <p className="credit">by Absolute Quantum (Chuma, Nepta)</p>
+      </main>
+
+      <footer className="app__footer">
+        <ResultBar
+          result={primary}
+          to={to}
+          copyState={
+            copyState && copyState.id === primary?.id ? copyState.status : 'idle'
+          }
+          onCopy={handleCopy}
+        />
+        <Controls
+          canShare={Boolean(primary) && validAmount}
+          onReset={handleReset}
+          onShare={handleShare}
+        />
+      </footer>
     </div>
-  );
+  )
 }

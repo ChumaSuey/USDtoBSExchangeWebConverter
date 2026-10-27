@@ -1,18 +1,22 @@
-import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vitest/config'
 
-// https://vitejs.dev/config/
+// https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
   build: {
-    // Tells Vite to compile assets directly into Go's public folder
+    // Compiles assets directly into the Go static folder.
     outDir: '../public',
-    emptyOutDir: true, 
+    emptyOutDir: true,
   },
   server: {
     proxy: {
-      // Proxies API calls to your Go backend during local dev
+      // Proxies API calls to the Go backend during local dev.
       '/api': 'http://localhost:8080',
     },
+  },
+  test: {
+    environment: 'node',
+    include: ['src/**/*.test.{js,jsx}'],
   },
 })
