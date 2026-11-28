@@ -542,25 +542,6 @@ button.rate-chip:focus-visible {
   text-align: right;
 }
 
-.rate-row--pending {
-  cursor: default;
-  border-style: dashed;
-  opacity: 0.72;
-}
-
-.rate-row--pending:hover {
-  background: var(--surface);
-}
-
-.rate-row__tag {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--text-muted);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 1px 8px;
-}
-
 /* Hint & credit ----------------------------------------------------------- */
 
 .hint {

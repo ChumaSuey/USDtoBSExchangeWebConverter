@@ -120,7 +120,6 @@ Always returns `200` when the process is alive; provider failures are reported i
 | `ALLOWED_ORIGIN` | vacío | Origen permitido para CORS (solo si sirves la UI aparte) |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `VITE_API_BASE_URL` | vacío | URL del API cuando la UI se publica en otro dominio |
-| `VITE_P2P_PLACEHOLDER` | `true` | Muestra la fila “USDT P2P · En integración” |
 
 ## Docker
 
@@ -163,7 +162,7 @@ El sitio estático sigue sirviendo la UI. La raíz del API responderá `503` (�
 
 Todavía no hay workflow configurado. Un CI mínimo ejecutaría `go vet`, `go test -race`, `pnpm lint`, `pnpm test`, `pnpm build` y, opcionalmente, `docker build`. El deploy puede quedarse en el auto-deploy de Render o usar un deploy hook si quieres que los tests bloqueen el deploy.
 
-GitHub Actions **no puede alojar la API** (los runners son efímeros y no reciben tráfico entrante). GitHub Pages solo serviría el frontend estático: DolarAPI permite CORS, pero se perdería el snapshot cacheado, el health check y la futura integración USDT.
+GitHub Actions **no puede alojar la API** (los runners son efímeros y no reciben tráfico entrante). GitHub Pages solo serviría el frontend estático: DolarAPI permite CORS, pero se perdería el snapshot cacheado y el health check.
 
 ## Alcance actual
 
@@ -172,8 +171,9 @@ GitHub Actions **no puede alojar la API** (los runners son efímeros y no recibe
 - [x] Conversión VES↔USD, VES↔EUR y USD↔EUR (vía VES)
 - [x] Cache local (últimas tasas visibles sin conexión)
 - [x] Copiar/compartir, tema claro/oscuro, vista móvil en escritorio
-- [ ] USDT P2P (espacio reservado en la UI)
 - [ ] Página `/tasas`, gráficas 7/30/90 días, tasa BCV próxima
+
+> USDT P2P quedó fuera de alcance: es un mercado de anunciantes con compra/venta, no una tasa única, y el paralelo ya cubre la referencia de mercado. La decisión está documentada en `worklog.md` §14.
 
 ## Fuentes y aviso
 

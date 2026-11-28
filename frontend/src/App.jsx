@@ -30,10 +30,6 @@ const PAIR_KEY = 'cambio-pair-v1'
 const AMOUNT_KEY = 'cambio-amount-v1'
 const PHONE_KEY = 'cambio-phone-mode'
 
-// The Binance P2P source is not wired yet. Keep its slot visible so the layout
-// is final; set VITE_P2P_PLACEHOLDER=false to hide it until then.
-const SHOW_P2P_PLACEHOLDER = import.meta.env.VITE_P2P_PLACEHOLDER !== 'false'
-
 function normalizePair(pair) {
   const from = CURRENCY_CODES.includes(pair?.from) ? pair.from : 'VES'
   let to = CURRENCY_CODES.includes(pair?.to) ? pair.to : 'USD'
@@ -190,7 +186,6 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [swap, handleCopy, handleReset])
 
-  const showP2P = SHOW_P2P_PLACEHOLDER && (from === 'USD' || to === 'USD')
   const showStaleNotice = status !== 'error' && (status === 'stale' || snapshot?.stale)
 
   let emptyMessage = 'Ingresa un monto para convertir.'
@@ -311,22 +306,6 @@ export default function App() {
                   onSelect={setPrimaryId}
                 />
               ))}
-
-              {showP2P && (
-                <div
-                  className="rate-row rate-row--pending"
-                  aria-disabled="true"
-                >
-                  <span className="rate-row__top">
-                    <span className="rate-row__source">USDT P2P</span>
-                    <span className="rate-row__tag">En integración</span>
-                  </span>
-                  <span className="rate-row__bottom">
-                    <span>Binance P2P</span>
-                    <span className="rate-row__meta">Próximamente</span>
-                  </span>
-                </div>
-              )}
             </div>
           ) : (
             <p className="results__empty">{emptyMessage}</p>

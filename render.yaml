@@ -42,8 +42,6 @@ services:
     envVars:
       - key: VITE_API_BASE_URL
         value: https://conversor-bcv-api.onrender.com
-      - key: VITE_P2P_PLACEHOLDER
-        value: "true"
     routes:
       - type: rewrite
         source: /*

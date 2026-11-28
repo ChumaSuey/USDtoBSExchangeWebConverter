@@ -41,7 +41,7 @@ The UX baseline is the Tollcalcweb phone shell: narrow column, sticky header, st
 | UX | Tollcalcweb phone shell, own branding |
 | Interface | Hybrid: choose pair, show all sources for the same target currency |
 | Data (now) | BCV USD/EUR + paralelo from DolarAPI |
-| Data (deferred) | Binance P2P USDT — UI slot kept as “En integración” |
+| Data (deferred in phase 1) | Binance P2P USDT — discarded in phase 1.5 (see §14) |
 | Backend | One `GET /api/rates` snapshot; `/api/convert` removed |
 | Math | Client-side in `lib/convert.js` |
 | Deploy | Render static site + Starter API, Virginia (not deployed) |
@@ -80,7 +80,7 @@ Detail:
 - **Provider timeout:** shared `http.Client` with an 8 s timeout; each provider call inherits the request context (with a 10 s cap for background refreshes).
 - **DolarAPI:** `GET /dolares` and `/euros` concurrently, 1 MB body cap, strict status checks, zero/NaN/Inf filtering. Partial success is allowed (e.g. EUR down still returns USD rates) and logged as `dolarapi partial failure`.
 - **Normalization:** `value` is always VES per unit; `effective_date` comes from the BCV timestamp formatted in Caracas time (`America/Caracas`, fixed UTC−4); the paralelo keeps the source timestamp.
-- **Brecha:** `(paralelo − BCV) / BCV`, rounded to 2 decimals, `null` when either rate is missing or the BCV value is ≤ 0. Currently based on the paralelo (future: USDT).
+- **Brecha:** `(paralelo − BCV) / BCV`, rounded to 2 decimals, `null` when either rate is missing or the BCV value is ≤ 0. Based on the paralelo; the planned USDT basis was discarded (see §14).
 - **Sorting:** official first (USD, EUR), then market sources.
 
 ### 5.2 HTTP layer (`main.go`, `handlers.go`)
@@ -115,7 +115,6 @@ Detail:
 | `ALLOWED_ORIGIN` | Server | empty | CORS allowlist for split hosting |
 | `LOG_LEVEL` | Server | `info` | `debug`, `info`, `warn`, `error` |
 | `VITE_API_BASE_URL` | Frontend build | empty | API origin for the static build |
-| `VITE_P2P_PLACEHOLDER` | Frontend build | `true` | Shows the USDT “En integración” row |
 
 ## 6. Frontend
 
@@ -189,7 +188,7 @@ Coverage highlights: cache freshness/stale/error paths, partial provider failure
 
 ### Browser QA (headless Edge + CDP)
 
-- **390×844** and **360×800**, light and dark: `scrollWidth == innerWidth`, no page overflow, 2 real result rows + the USDT placeholder.
+- **390×844** and **360×800**, light and dark: `scrollWidth == innerWidth`, no page overflow, 2 real result rows (the USDT placeholder present at the time was removed in §14).
 - Live snapshot: USD BCV `886,2271`, EUR `993,0884`, paralelo `1.003,6137`, brecha `13,25%`.
 - Typing `2000` → `$ 2,26`, zero extra requests.
 - Tap Paralelo → `$ 1,99`; swap → `Bs. 2.007.227,30`.
@@ -203,7 +202,7 @@ Coverage highlights: cache freshness/stale/error paths, partial provider failure
 
 - `docker build` — Docker is not installed on this machine (Dockerfile is practice only).
 - Real iPhone/Android keyboard and native share sheet.
-- Render deployment and Binance availability from Virginia.
+- Render deployment.
 
 ## 8. Tooling, build & deploy
 
@@ -270,11 +269,7 @@ frontend/src/assets/vite.svg
 
 ## 10. Deferred
 
-- **Binance P2P (USDT).** The endpoint was probed and works outside the US: BUY median `1002,86`, SELL median `1001,15` (10 ads each, outlier filtered). Implementation plan is ready:
-  - `internal/rates/binance.go` provider, 1 h TTL, median + advertiser filters, partial tolerance.
-  - `usdt_p2p_buy` / `usdt_p2p_sell` / `usdt_p2p_avg` rates; brecha switches to USDT and gains `brecha_basis`.
-  - Real USDT rows in the UI (with “≈” vs USD), chip with compra/venta, placeholder removed.
-  - **Risk:** Render Virginia will likely get HTTP 451 from Binance; the app degrades to BCV + paralelo. If USDT is required, move the API to Frankfurt (service must be recreated; region changes aren't in-place).
+- ~~**Binance P2P (USDT).**~~ Discarded on 2026-11-28; see §14. The original plan (provider, median/outlier filters, buy/sell rates, Virginia `451` risk) was dropped because the paralelo already covers the market reference and P2P is not a single transactable rate.
 - `/tasas` page, source/methodology page, redirects and SEO/meta injection.
 - History snapshots + 7/30/90 charts (`/data`, Render disk or external DB).
 - Next-BCV-rate scraping, COP/BRL, share-card image, PWA/offline HTML.
@@ -329,8 +324,30 @@ docker run -p 8080:8080 conversor-bcv
 1. ~~Commit this rework.~~ Done — pushed to `main`.
 2. Verify on a real phone (iOS keyboard/safe area, Android decimal pad, share sheet).
 3. If Docker is confirmed as practice only, convert `render.yaml` to native Go + static site.
-4. Deploy the spike, check `/healthz`; then implement Binance and decide the region based on the 451 result.
+4. Deploy the spike, check `/healthz`, and verify the phone layout.
 5. Add `/tasas` + disclaimer, then history in phase 3.
+
+## 14. Addendum — 2026-11-28: USDT P2P removed
+
+**Decision:** remove the reserved Binance P2P / USDT row and drop USDT from the roadmap. The main converter stays **BCV official vs paralelo**.
+
+**Why**
+
+- The paralelo already provides the market reference. A third USD quote blurs the BCV-vs-paralelo story.
+- P2P is not one rate: it depends on the advertiser, payment method and limits, and it has a buy/sell spread. A median is a market indicator, not a rate a user can transact at.
+- The audience is different. Someone paying in USDT already has Binance open; they do not need a BCV calculator to quote P2P.
+- It carried a real cost for a “Próximamente” promise: a new provider, median/outlier filtering, a buy/sell model, extra UI states, and a likely HTTP `451` from Render Virginia.
+- Removing it shortens the mobile results list and keeps the product focused.
+
+**Changes**
+
+- `frontend/src/App.jsx`: removed `SHOW_P2P_PLACEHOLDER`, `showP2P`, and the placeholder row.
+- `frontend/src/App.css`: removed `.rate-row--pending` and `.rate-row__tag`.
+- `render.yaml`: removed `VITE_P2P_PLACEHOLDER`.
+- `README.md`: removed the env var and scope item; added a short out-of-scope note.
+- No backend change: `brecha_pct` remains BCV USD vs paralelo.
+
+**Revisit only if** there is demand for a dedicated USDT page or mode that explains buy/sell and advertiser selection. Do not re-add a permanent “coming soon” row to the main converter.
 
 ---
 
